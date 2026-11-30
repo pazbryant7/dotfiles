@@ -42,6 +42,7 @@ jujutsu
 lazydocker
 lazygit
 lf-r42_2
+libwebkit2gtk41
 linux
 lsof
 lua
@@ -50,9 +51,7 @@ maim
 mesa-dri
 mesa-vulkan-intel
 mpc
-mpd
 mpv
-ncmpcpp
 nerd-fonts-symbols-ttf
 nix
 noto-fonts-cjk
