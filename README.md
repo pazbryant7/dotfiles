@@ -20,7 +20,6 @@ Personal configuration files for my development environment — feel free to use
 │   │   └── themes/
 │   ├── fish/               # Fish shell config with autopair plugin
 │   │   └── plugins/
-│   └── mpd/                # Music Player Daemon config
 ├── bin/
 │   └── global/             # Personal scripts available globally in PATH
 ├── img/                    # Screenshots and preview images
@@ -37,7 +36,6 @@ Personal configuration files for my development environment — feel free to use
 | **mpv**        | Video player — includes Anime4K CNN shaders for upscaling and restoration          |
 | **bat**        | `cat` replacement — all four Catppuccin variants (Latte, Frappe, Macchiato, Mocha) |
 | **fish**       | Shell — includes the `autopair.fish` plugin for bracket/quote autopairing          |
-| **mpd**        | Music Player Daemon — base configuration                                           |
 | **bin/global** | Custom scripts added to `$PATH` for daily use                                      |
 
 ## Try my full setup

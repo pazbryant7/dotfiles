@@ -63,8 +63,7 @@ AutofillStates/
 FirstPartySetsPreloaded/"
 
 
-MEDIA_SOURCES="$HOME/Music
-$HOME/.config/calibre
+MEDIA_SOURCES="$HOME/.config/calibre
 $HOME/.config/backups
 $HOME/Documents/books
 $HOME/.config/qBittorrent
