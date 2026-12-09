@@ -3,7 +3,9 @@ __shell_add_path() {
   local -a paths=(
     "/usr/local/bin"
     "$HOME/bin/global"
+    "$HOME/.local/bin"
     "$HOME/bin/crontab"
+    "$HOME/bin/utilities"
     "$HOME/.nix-profile/bin"
     "$HOME/.local/share/bob/nvim-bin"
     "$HOME/Documents/github/templates/bin"

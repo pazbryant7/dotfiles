@@ -1,0 +1,255 @@
+#!/usr/bin/env sh
+
+REPOSITORY="grapedjuice/ytm-rs"
+RELEASE_API="https://api.github.com/repos/$REPOSITORY/releases/latest"
+APP_ROOT="$HOME/.local/opt"
+APP_DIR="$APP_ROOT/ytm-rs"
+LEGACY_APP_DIR="$HOME/.local/lib/ytm-rs"
+COMMAND_LINK="$HOME/.local/bin/ytm-rs"
+DOTFILES_COMMAND_LINK="$HOME/bin/global/ytm-rs"
+DATA_HOME="${XDG_DATA_HOME:-$HOME/.local/share}"
+CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}"
+CACHE_HOME="${XDG_CACHE_HOME:-$HOME/.cache}"
+STATE_HOME="${XDG_STATE_HOME:-$HOME/.local/state}"
+DESKTOP_FILE="$DATA_HOME/applications/ytm-rs.desktop"
+ICON_FILE="$DATA_HOME/icons/hicolor/256x256/apps/ytm-rs.png"
+AUTOSTART_FILE="$CONFIG_HOME/autostart/ytm-rs.desktop"
+TMP_DIR=""
+
+die() {
+  printf 'Error: %s\n' "$1" >&2
+  exit 1
+}
+
+show_help() {
+  printf '%s\n' 'Usage: ytm-rs-manager [remove]'
+  printf '%s\n' 'Without arguments, installs or updates the latest portable ytm-rs release.'
+  printf '%s\n' 'remove deletes ytm-rs, its data, launchers, icon, and keyring entries.'
+}
+
+cleanup_temp_dir() {
+  if [ -n "$TMP_DIR" ] && [ -d "$TMP_DIR" ]; then
+    rm -rf "$TMP_DIR"
+  fi
+}
+
+require_tools() {
+  for tool in curl jq sha256sum tar mktemp; do
+    command -v "$tool" >/dev/null 2>&1 || die "Required command not found: $tool"
+  done
+}
+
+check_architecture() {
+  architecture=$(uname -m) || die 'Could not determine system architecture'
+  [ "$architecture" = 'x86_64' ] || die "Unsupported architecture: $architecture"
+}
+
+create_temp_dir() {
+  mkdir -p "$APP_ROOT" || die "Could not create $APP_ROOT"
+  TMP_DIR=$(mktemp -d "$APP_ROOT/.ytm-rs.XXXXXX") || die 'Could not create a temporary directory'
+  RELEASE_JSON="$TMP_DIR/release.json"
+  ARCHIVE="$TMP_DIR/ytm-rs.tar.gz"
+  PAYLOAD_DIR="$TMP_DIR/payload"
+  ICON_DOWNLOAD="$TMP_DIR/ytm-rs.png"
+  DESKTOP_TEMP="$TMP_DIR/ytm-rs.desktop"
+}
+
+fetch_release_metadata() {
+  curl --fail --location --silent --show-error --output "$RELEASE_JSON" "$RELEASE_API" || die 'Could not fetch the latest release metadata'
+}
+
+read_release_metadata() {
+  RELEASE_TAG=$(jq --raw-output '.tag_name // empty' "$RELEASE_JSON") || die 'Could not read the release tag'
+  ASSET_NAME=$(jq --raw-output '[.assets[] | select((.name | startswith("ytm-rs-portable-")) and (.name | endswith("-linux-x86_64.tar.gz")))] | first | .name // empty' "$RELEASE_JSON") || die 'Could not read the portable release name'
+  [ -n "$RELEASE_TAG" ] || die 'The latest release has no tag'
+  [ -n "$ASSET_NAME" ] || die 'The latest release has no portable Linux x86_64 archive'
+
+  ASSET_URL=$(jq --raw-output --arg name "$ASSET_NAME" '.assets[] | select(.name == $name) | .browser_download_url // empty' "$RELEASE_JSON") || die 'Could not read the portable release URL'
+  ASSET_DIGEST=$(jq --raw-output --arg name "$ASSET_NAME" '.assets[] | select(.name == $name) | .digest // empty' "$RELEASE_JSON") || die 'Could not read the portable release checksum'
+  [ -n "$ASSET_URL" ] || die 'The portable release has no download URL'
+
+  case "$ASSET_DIGEST" in
+  sha256:*) EXPECTED_SHA256=${ASSET_DIGEST#sha256:} ;;
+  *) die 'The portable release has no SHA-256 checksum' ;;
+  esac
+}
+
+download_archive() {
+  printf 'Downloading ytm-rs %s\n' "$RELEASE_TAG"
+  curl --fail --location --show-error --output "$ARCHIVE" "$ASSET_URL" || die 'Could not download the portable release'
+}
+
+verify_archive() {
+  ACTUAL_SHA256=$(sha256sum "$ARCHIVE") || die 'Could not calculate the archive checksum'
+  ACTUAL_SHA256=${ACTUAL_SHA256%% *}
+  [ "$ACTUAL_SHA256" = "$EXPECTED_SHA256" ] || die 'The archive checksum does not match the published SHA-256'
+}
+
+extract_payload() {
+  mkdir "$PAYLOAD_DIR" || die 'Could not create the extraction directory'
+  tar -xzf "$ARCHIVE" -C "$PAYLOAD_DIR" --strip-components=1 || die 'Could not extract the portable release'
+  [ -f "$PAYLOAD_DIR/ytm-rs" ] || die 'The portable release has no ytm-rs executable'
+  [ -f "$PAYLOAD_DIR/portable.txt" ] || die 'The portable release has no portable marker'
+}
+
+download_icon() {
+  icon_url="https://raw.githubusercontent.com/$REPOSITORY/$RELEASE_TAG/assets/icon/icon.png"
+  curl --fail --location --silent --show-error --output "$ICON_DOWNLOAD" "$icon_url" || die 'Could not download the application icon'
+}
+
+deploy_executable() {
+  mkdir -p "$APP_DIR" || die "Could not create $APP_DIR"
+  cp "$PAYLOAD_DIR/ytm-rs" "$APP_DIR/ytm-rs.new" || die 'Could not stage the ytm-rs executable'
+  chmod 755 "$APP_DIR/ytm-rs.new" || die 'Could not mark the ytm-rs executable as runnable'
+  mv -f "$APP_DIR/ytm-rs.new" "$APP_DIR/ytm-rs" || die 'Could not deploy the ytm-rs executable'
+}
+
+deploy_portable_marker() {
+  cp "$PAYLOAD_DIR/portable.txt" "$APP_DIR/portable.txt.new" || die 'Could not stage the portable marker'
+  mv -f "$APP_DIR/portable.txt.new" "$APP_DIR/portable.txt" || die 'Could not deploy the portable marker'
+}
+
+deploy_icon() {
+  icon_dir=$(dirname "$ICON_FILE")
+  mkdir -p "$icon_dir" || die "Could not create $icon_dir"
+  cp "$ICON_DOWNLOAD" "$ICON_FILE.new" || die 'Could not stage the application icon'
+  mv -f "$ICON_FILE.new" "$ICON_FILE" || die 'Could not deploy the application icon'
+}
+
+write_desktop_file() {
+  mkdir -p "$(dirname "$DESKTOP_FILE")" || die "Could not create $(dirname "$DESKTOP_FILE")"
+  printf '%s\n' \
+    '[Desktop Entry]' \
+    'Type=Application' \
+    'Name=YT Music' \
+    'GenericName=Music Player' \
+    'Comment=Native YouTube Music client' \
+    "Exec=$APP_DIR/ytm-rs %u" \
+    'Icon=ytm-rs' \
+    'Terminal=false' \
+    'Categories=AudioVideo;Audio;Player;' \
+    'Keywords=youtube;music;player;' \
+    'StartupWMClass=ytm-rs' \
+    'MimeType=x-scheme-handler/ytm-rs;' > "$DESKTOP_TEMP" || die 'Could not write the desktop launcher'
+}
+
+validate_desktop_file() {
+  if command -v desktop-file-validate >/dev/null 2>&1; then
+    desktop-file-validate "$DESKTOP_TEMP" || die 'The desktop launcher is invalid'
+  fi
+}
+
+deploy_desktop_file() {
+  mv -f "$DESKTOP_TEMP" "$DESKTOP_FILE" || die 'Could not deploy the desktop launcher'
+}
+
+link_command() {
+  if [ -e "$COMMAND_LINK" ] || [ -L "$COMMAND_LINK" ]; then
+    [ -L "$COMMAND_LINK" ] || die "Refusing to replace non-link command: $COMMAND_LINK"
+    link_target=$(readlink "$COMMAND_LINK") || die "Could not read $COMMAND_LINK"
+    case "$link_target" in
+    "$APP_DIR/ytm-rs" | "$LEGACY_APP_DIR/ytm-rs") ;;
+    *) die "Refusing to replace unrelated command link: $COMMAND_LINK" ;;
+    esac
+  fi
+
+  mkdir -p "$(dirname "$COMMAND_LINK")" || die "Could not create $(dirname "$COMMAND_LINK")"
+  ln -sfn "$APP_DIR/ytm-rs" "$COMMAND_LINK" || die "Could not create $COMMAND_LINK"
+  remove_managed_link "$DOTFILES_COMMAND_LINK"
+}
+
+refresh_caches() {
+  if command -v update-desktop-database >/dev/null 2>&1; then
+    update-desktop-database "$DATA_HOME/applications" >/dev/null 2>&1 || true
+  fi
+  if command -v gtk-update-icon-cache >/dev/null 2>&1; then
+    gtk-update-icon-cache --force --quiet "$DATA_HOME/icons/hicolor" >/dev/null 2>&1 || true
+  fi
+}
+
+install_or_upgrade() {
+  require_tools
+  check_architecture
+  create_temp_dir
+  fetch_release_metadata
+  read_release_metadata
+  download_archive
+  verify_archive
+  extract_payload
+  download_icon
+  deploy_executable
+  deploy_portable_marker
+  deploy_icon
+  write_desktop_file
+  validate_desktop_file
+  deploy_desktop_file
+  link_command
+  refresh_caches
+  printf 'ytm-rs %s is ready. Open YT Music from Rofi or run ytm-rs.\n' "$RELEASE_TAG"
+}
+
+remove_managed_link() {
+  link_path=$1
+  [ -L "$link_path" ] || return
+  link_target=$(readlink "$link_path") || return
+
+  case "$link_target" in
+  "$APP_DIR/ytm-rs" | "$LEGACY_APP_DIR/ytm-rs") rm -f "$link_path" || die "Could not remove $link_path" ;;
+  *) printf 'Leaving unrelated command link: %s\n' "$link_path" >&2 ;;
+  esac
+}
+
+remove_application_files() {
+  rm -rf "$APP_DIR" "$LEGACY_APP_DIR" || die 'Could not remove the ytm-rs application files'
+}
+
+remove_user_data() {
+  rm -rf "$DATA_HOME/ytm-rs" "$CONFIG_HOME/ytm-rs" "$CACHE_HOME/ytm-rs" "$STATE_HOME/ytm-rs" || die 'Could not remove ytm-rs data'
+}
+
+remove_desktop_files() {
+  rm -f "$DESKTOP_FILE" "$ICON_FILE" "$AUTOSTART_FILE" || die 'Could not remove ytm-rs desktop files'
+}
+
+remove_keyring_entries() {
+  if command -v secret-tool >/dev/null 2>&1; then
+    secret-tool clear service ytm-rs >/dev/null 2>&1 || printf 'Could not remove ytm-rs credentials from the keyring.\n' >&2
+  else
+    printf 'secret-tool is unavailable; remove any ytm-rs credentials from your keyring manually.\n' >&2
+  fi
+}
+
+remove_app() {
+  remove_managed_link "$COMMAND_LINK"
+  remove_managed_link "$DOTFILES_COMMAND_LINK"
+  remove_application_files
+  remove_user_data
+  remove_desktop_files
+  remove_keyring_entries
+  refresh_caches
+  printf 'ytm-rs and its managed data have been removed.\n'
+}
+
+main() {
+  case "${1:-}" in
+  '')
+    [ "$#" -eq 0 ] || die 'Only one command may be provided'
+    install_or_upgrade
+    ;;
+  remove)
+    [ "$#" -eq 1 ] || die 'Only one command may be provided'
+    remove_app
+    ;;
+  help)
+    [ "$#" -eq 1 ] || die 'Only one command may be provided'
+    show_help
+    ;;
+  *)
+    show_help >&2
+    exit 1
+    ;;
+  esac
+}
+
+trap cleanup_temp_dir 0 1 2 15
+main "$@"
