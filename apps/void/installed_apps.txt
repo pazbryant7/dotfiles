@@ -72,6 +72,7 @@ screenkey
 setxkbmap
 socklog-void
 stow
+stremio-shell
 terminus-font
 tmux
 translate-shell
