@@ -11,16 +11,19 @@ list_book_dirs() {
     2>/dev/null
 }
 
-list_books() {
-  fd --type f --base-directory "$1" 2>/dev/null
+list_entries() {
+  fd . --base-directory "$1" --type d --type f --max-depth 1 2>/dev/null
 }
 
-prompt_book() {
-  printf "%s" "$1" | rofi -dmenu -i -p "Select book"
-}
-
-prompt_dir() {
-  printf "%s" "$1" | rofi -dmenu -i -p "Select dir:"
+prompt_entries() {
+  entries="$1"
+  prompt="$2"
+  if [ -n "$3" ]; then
+    set -- -select "$3"
+  else
+    set --
+  fi
+  printf "%s" "$entries" | rofi -dmenu -i -p "$prompt" "$@"
 }
 
 get_last_book() {
@@ -37,16 +40,7 @@ read_book() {
 
 prompt_resume() {
   name=$(basename "$1")
-  printf "Yes\nNo" | rofi -dmenu -i -p "Resume $name:" || printf "No"
-}
-
-try_resume() {
-  path=$(get_last_book)
-  [ -z "$path" ] && return
-  [ -f "$path" ] || return
-
-  choice=$(prompt_resume "$path")
-  [ "$choice" = "Yes" ] && read_book "$path"
+  printf "No\nYes" | rofi -dmenu -i -p "Resume $name:"
 }
 
 build_path() {
@@ -60,26 +54,70 @@ build_path() {
 }
 
 main() {
-  try_resume || true
+  last_book=$(get_last_book)
+  while [ -f "$last_book" ]; do
+    choice=$(prompt_resume "$last_book")
+    status=$?
+    case "$status" in
+    0)
+      case "$choice" in
+      Yes) read_book "$last_book" ;;
+      No) break ;;
+      esac
+      ;;
+    1) exit 0 ;;
+    *) exit "$status" ;;
+    esac
+  done
 
-  dirs=$(list_book_dirs) || exit 1
-  [ -z "$dirs" ] && exit 1
+  dir="$BOOKS_DIR"
+  previous=""
+  while :; do
+    if [ "$dir" = "$BOOKS_DIR" ]; then
+      entries=$(list_book_dirs) || exit 1
+      prompt="Select dir:"
+    else
+      entries=$(list_entries "$dir") || exit 1
+      prompt="Select book"
+    fi
 
-  dir=$(prompt_dir "$dirs") || exit 1
-  [ -z "$dir" ] && exit 1
-  [ ! -d "$dir" ] && exit 1
+    item=$(prompt_entries "$entries" "$prompt" "$previous")
+    status=$?
+    case "$status" in
+    0) ;;
+    1)
+      [ "$dir" = "$BOOKS_DIR" ] && exit 0
+      previous="$dir/"
+      dir=${dir%/*}
+      [ "$dir" = "$BOOKS_DIR" ] || previous=${previous##"$dir/"}
+      continue
+      ;;
+    *) exit "$status" ;;
+    esac
 
-  books=$(list_books "$dir") || exit 1
-  [ -z "$books" ] && exit 1
+    [ -n "$item" ] || continue
+    case "
+$entries
+" in
+    *"
+$item
+"*) ;;
+    *) continue ;;
+    esac
 
-  book=$(prompt_book "$books") || exit 1
-  [ -z "$book" ] && exit 1
+    path=${item%/}
+    if [ "$dir" != "$BOOKS_DIR" ]; then
+      path=$(build_path "$dir" "$path")
+    fi
 
-  path=$(build_path "$dir" "$book")
-  [ ! -f "$path" ] && exit
-
-  save_last_readed "$path"
-  read_book "$path"
+    if [ -d "$path" ] && [ ! -L "$path" ]; then
+      dir="$path"
+      previous=""
+    elif [ -f "$path" ]; then
+      save_last_readed "$path"
+      read_book "$path"
+    fi
+  done
 }
 
 main

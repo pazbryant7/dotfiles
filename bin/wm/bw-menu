@@ -201,8 +201,7 @@ strip_placeholders() {
 }
 
 create_entry() {
-  _kind="$(pick_template)"
-  [ -z "$_kind" ] && return
+  _kind="$1"
 
   case "$_kind" in
   Login) _tmpl="$TEMPLATE_LOGIN" ;;
@@ -314,38 +313,53 @@ route_action() {
 
   case "$_code" in
   1) exit 0 ;;
-  13)
-    create_entry
-    exit 0
-    ;;
+  0 | 10 | 11 | 12) ;;
+  *) exit "$_code" ;;
   esac
 
   [ -z "$_selected" ] && exit 0
 
   _id=$(extract_id "$_selected")
+  printf "%s" "$_vault" | jq -e --arg id "$_id" 'any(.[]; .id == $id)' >/dev/null || {
+    notify_err "Unknown entry."
+    return 1
+  }
 
   case "$_code" in
   12) edit_entry "$_id" "$_vault" ;;
   0 | 10 | 11) read_and_copy "$_code" "$_id" "$_vault" ;;
-  *) exit 1 ;;
   esac
 }
 
 main() {
   check_vault_exists
 
-  if [ "$1" = "new" ]; then
-    create_entry
-    exit 0
+  if [ "$1" != "new" ]; then
+    _vault=$(decrypt_vault)
+    [ -z "$_vault" ] && exit 1
   fi
 
-  _vault=$(decrypt_vault)
-  [ -z "$_vault" ] && exit 1
+  while :; do
+    if [ "$1" != "new" ]; then
+      _selected=$(prompt_rofi "$_vault")
+      _code=$?
+      if [ "$_code" -ne 13 ]; then
+        route_action "$_code" "$_selected" "$_vault"
+        return $?
+      fi
+    fi
 
-  _selected=$(prompt_rofi "$_vault")
-  _code=$?
-
-  route_action "$_code" "$_selected" "$_vault"
+    _kind=$(pick_template)
+    _code=$?
+    case "$_code" in
+    0)
+      create_entry "$_kind"
+      exit 0
+      ;;
+    1) [ "$1" != "new" ] || exit 0 ;;
+    *) exit "$_code" ;;
+    esac
+  done
 }
 
 main "$@"

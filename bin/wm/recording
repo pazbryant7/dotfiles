@@ -106,9 +106,14 @@ refresh_status_bar() {
 # ---------------------------------------------------------------------------
 
 prompt_profile() {
+  if [ -n "$1" ]; then
+    set -- -select "$1"
+  else
+    set --
+  fi
   # Dynamically generate the Rofi menu from the PROFILES string
   printf '%s\n' "$PROFILES" | awk -F'|' '{printf "%s - %s\n", $1, $2}' |
-    rofi -dmenu -p "Select recording profile"
+    rofi -dmenu -p "Select recording profile" "$@"
 }
 
 set_profile_opts() {
@@ -124,12 +129,6 @@ set_profile_opts() {
 
 set_input_opts() {
   FFMPEG_INPUT_OPTS="-f x11grab -draw_mouse 1 -i $1"
-}
-
-select_profile() {
-  raw=$(prompt_profile) || return 1
-  [ -z "$raw" ] && return 1
-  printf '%s' "$raw" | awk '{print $1}'
 }
 
 # ---------------------------------------------------------------------------
@@ -202,11 +201,12 @@ EOF
 
 prompt_audio_device() {
   menu="$1"
-  last="$2"
-  select_arg=""
-  [ -n "$last" ] && select_arg="-select $last"
-  # shellcheck disable=SC2086
-  printf '%s' "$menu" | rofi -dmenu -p "Select audio input" ${select_arg}
+  if [ -n "$2" ]; then
+    set -- -select "$2"
+  else
+    set --
+  fi
+  printf '%s' "$menu" | rofi -dmenu -p "Select audio input" "$@"
 }
 
 # ---------------------------------------------------------------------------
@@ -218,8 +218,8 @@ select_audio_device() {
   backend_code=$?
   last=$(read_last_audio)
   menu=$(build_audio_menu "$sources")
-  chosen=$(prompt_audio_device "$menu" "$last") || return 1
-  [ -z "$chosen" ] && return 1
+  chosen=$(prompt_audio_device "$menu" "$last") || return $?
+  [ -z "$chosen" ] && return 2
 
   device=$(printf '%s' "$chosen" | awk '{print $1}')
   # Pass both values back via a delimited string instead of temp files
@@ -529,10 +529,31 @@ main() {
   cleanup_stale_pid
   check_output_dir || exit 1
 
-  profile=$(select_profile) || exit 1
+  selected_profile=""
+  while :; do
+    profile_row=$(prompt_profile "$selected_profile")
+    status=$?
+    case "$status" in
+    0) ;;
+    1) exit 0 ;;
+    *) exit "$status" ;;
+    esac
+    [ -n "$profile_row" ] || continue
+
+    profile=$(printf '%s' "$profile_row" | awk '{print $1}')
+    set_profile_opts "$profile" || exit 1
+    selected_profile="$profile_row"
+
+    audio_result=$(select_audio_device)
+    status=$?
+    case "$status" in
+    0) break ;;
+    1) continue ;;
+    *) exit "$status" ;;
+    esac
+  done
 
   # Parse the delimited string to avoid temp files
-  audio_result=$(select_audio_device) || exit 1
   audio_device="${audio_result%|*}"
   audio_backend_code="${audio_result#*|}"
 
@@ -540,7 +561,6 @@ main() {
   save_last_audio "$audio_device"
 
   set_input_opts "$PREDEFINED_MONITOR"
-  set_profile_opts "$profile" || exit 1
 
   start_recording "$profile" "$audio_device" "$AUDIO_BACKEND" || exit 1
 }
