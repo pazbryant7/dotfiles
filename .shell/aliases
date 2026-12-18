@@ -5,6 +5,7 @@ alias cdi="zi"
 alias :q="exit"
 alias lsi="ls -1"
 alias dh="rm ~/.history.db"
+alias pls='sudo xbps-install -Su xbps && sudo xbps-install -Su && NIXPKGS_ALLOW_UNFREE=1 NIXPKGS_ALLOW_INSECURE=1 nix profile upgrade --all --impure'
 
 # System and desktop tools
 alias wg="sudo wg"
