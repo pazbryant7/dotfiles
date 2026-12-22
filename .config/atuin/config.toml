@@ -41,7 +41,6 @@ common_subcommands = [
   "go",
   "ip",
   "kubectl",
-  "nix",
   "nmcli",
   "npm",
   "pecl",
