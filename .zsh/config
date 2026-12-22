@@ -33,21 +33,8 @@ export HISTFILE=/dev/null
 zstyle ':completion:*' menu select
 zstyle ':completion:*' matcher-list 'm:{a-zA-Z}={A-Za-z}'
 
-# Nix shell indicator
-if [[ -n "$NX_SHELL_PROFILE" ]]; then
-  nix_tag="%F{cyan}[NX:${NX_SHELL_PROFILE}]%f "
-elif [[ -n "$IN_NIX_SHELL" ]]; then
-  case "$IN_NIX_SHELL" in
-    pure)   nix_tag="%F{green}[DEVELOP:pure]%f " ;;
-    impure) nix_tag="%F{yellow}[DEVELOP:impure]%f " ;;
-    *)      nix_tag="%F{green}[DEVELOP]%f " ;;
-  esac
-else
-  nix_tag=""
-fi
-
 # White prompt
-PROMPT="${nix_tag}%F{white}%2~%f "
+PROMPT="%F{white}%2~%f "
 
 # Cached tool inits
 cache_init fzf fzf --zsh

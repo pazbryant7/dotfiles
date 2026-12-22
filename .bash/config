@@ -19,24 +19,7 @@ stty -ixon
 stty susp undef
 
 set_prompt() {
-  local nix_tag=""
   local dir parent
-
-  if [[ -n ${NX_SHELL_PROFILE:-} ]]; then
-    nix_tag="\[\e[36m\][NX:${NX_SHELL_PROFILE}]\[\e[0m\] "
-  elif [[ -n ${IN_NIX_SHELL:-} ]]; then
-    case "$IN_NIX_SHELL" in
-      pure)
-        nix_tag="\[\e[32m\][DEVELOP:pure]\[\e[0m\] "
-        ;;
-      impure)
-        nix_tag="\[\e[33m\][DEVELOP:impure]\[\e[0m\] "
-        ;;
-      *)
-        nix_tag="\[\e[32m\][DEVELOP]\[\e[0m\] "
-        ;;
-    esac
-  fi
 
   dir="${PWD/#$HOME/~}"
 
@@ -45,7 +28,7 @@ set_prompt() {
     dir="${parent##*/}/${dir##*/}"
   fi
 
-  PS1="${nix_tag}\[\e[37m\]${dir}\[\e[0m\] "
+  PS1="\[\e[37m\]${dir}\[\e[0m\] "
 }
 
 case ";${PROMPT_COMMAND:-};" in
