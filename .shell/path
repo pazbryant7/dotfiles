@@ -46,3 +46,7 @@ __shell_add_path() {
 
 __shell_add_path
 unset -f __shell_add_path
+
+# /etc/profile.d/nix.sh points NIX_PATH at nonexistent channels; resolve
+# <nixpkgs> through the flake registry instead.
+export NIX_PATH=nixpkgs=flake:nixpkgs
