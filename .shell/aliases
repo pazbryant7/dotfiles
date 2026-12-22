@@ -5,12 +5,13 @@ alias cdi="zi"
 alias :q="exit"
 alias lsi="ls -1"
 alias dh="rm ~/.history.db"
-alias pls='sudo xbps-install -Su xbps && sudo xbps-install -Su && NIXPKGS_ALLOW_UNFREE=1 NIXPKGS_ALLOW_INSECURE=1 nix profile upgrade --all --impure'
+alias pls='sudo xbps-install -Su xbps && sudo xbps-install -Su && { ! command -v opencode >/dev/null || opencode upgrade; }'
 
 # System and desktop tools
 alias wg="sudo wg"
 alias sudo="sudo "
 alias xr="nvim ~/.Xresources"
+alias nvc="NVIM_CODE=1 nvim"
 alias c="xclip -selection clipboard"
 alias p="xclip -selection clipboard -o"
 alias fontcache="sudo fc-cache -f -v"
