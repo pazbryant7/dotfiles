@@ -15,7 +15,7 @@ validate_node() {
 }
 
 validate_deps() {
-  command -v yt-dlp >/dev/null 2>&1 || die "yt-dlp not found on PATH. Install it or install nix."
+  command -v yt-dlp >/dev/null 2>&1 || die "yt-dlp not found on PATH. Install it with your package manager."
 }
 
 validate_cookie_file() {

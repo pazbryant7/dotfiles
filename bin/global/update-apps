@@ -67,15 +67,6 @@ sync_rustup_components() {
   fi
 }
 
-sync_nix_packages() {
-  if ! command -v nix >/dev/null 2>&1; then
-    return
-  fi
-  nix profile list 2>/dev/null |
-    awk -F': +' '/^Name:/{print $2}' |
-    sort -u >"$DOT_PATH/nix_installed.txt"
-}
-
 sync_go_bin_dir() {
   sync_bin_dir "/home/bryant/go/bin" "go_installed.txt" "-t f"
 }
@@ -103,7 +94,6 @@ sync_distro_packages() {
 
 sync_common_tools() {
   sync_rustup_components
-  sync_nix_packages
 }
 
 main() {
